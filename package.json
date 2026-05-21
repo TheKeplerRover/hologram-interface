@@ -1,0 +1,13 @@
+{
+  "name": "hologram-interface",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vercel dev",
+    "check": "node --check api/claude.js && node --check api/state.js && node --check api/transcribe.js"
+  },
+  "devDependencies": {
+    "vercel": "^48.10.12"
+  }
+}

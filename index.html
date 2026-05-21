@@ -1,0 +1,2799 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="HOLO">
+<title>HOLO</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --cyan: #e8e8e8;
+    --blue: #555555;
+    --dark: #060606;
+    --dim: #111111;
+  }
+
+  body {
+    background: var(--dark);
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--cyan);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── HOLOGRAM CANVAS AREA ── */
+  #holo-wrap {
+    position: relative;
+    width: min(90vw, 90vh);
+    height: min(90vw, 90vh);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #holo-canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #moon-video-overlay {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 100%;
+    height: 100%;
+    transform: translate(-50%, -50%);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    pointer-events: none;
+  }
+
+  #moon-video-stage {
+    position: relative;
+    width: 84%;
+    height: 84%;
+    max-width: 84%;
+    max-height: 84%;
+    aspect-ratio: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #moon-video {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    object-position: center center;
+    display: block;
+    background: transparent;
+  }
+
+
+  /* ── SCANLINE OVERLAY ── */
+  #holo-wrap::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 3px,
+      rgba(255,255,255,0.015) 3px,
+      rgba(255,255,255,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* ── STATUS BAR ── */
+  #status-bar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    height: 56px;
+    background: rgba(6,6,6,0.97);
+    border-top: 1px solid rgba(255,255,255,0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    z-index: 100;
+  }
+
+  #status-text {
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    opacity: 0.8;
+    transition: all 0.3s;
+  }
+
+  #mic-btn {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: 1.5px solid var(--cyan);
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    position: relative;
+  }
+
+  #mic-btn:active { transform: scale(0.9); }
+  #mic-btn.listening {
+    background: rgba(255,255,255,0.08);
+    box-shadow: 0 0 20px rgba(255,255,255,0.3);
+    animation: pulse-ring 1s ease-out infinite;
+  }
+
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgba(255,255,255,0.25); }
+    70% { box-shadow: 0 0 0 12px rgba(0,255,163,0); }
+    100% { box-shadow: 0 0 0 0 rgba(0,255,163,0); }
+  }
+
+  #transcript {
+    font-size: 10px;
+    opacity: 0.5;
+    max-width: 55%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ── LABEL ── */
+  #shape-label {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Orbitron', monospace;
+    font-size: 10px;
+    letter-spacing: 4px;
+    opacity: 0.4;
+    text-transform: uppercase;
+    z-index: 100;
+    transition: all 0.5s;
+  }
+
+  /* ── DIAGNOSTICS PANEL ── */
+  #diag-panel {
+    position: fixed;
+    bottom: 188px;
+    left: 14px;
+    width: 260px;
+    max-height: 220px;
+    overflow-y: auto;
+    background: rgba(6,6,6,0.88);
+    border: 1px solid #2a2a2a;
+    border-radius: 4px;
+    padding: 7px 10px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9.5px;
+    z-index: 200;
+  }
+  #diag-title {
+    color: #444;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+    font-size: 8px;
+  }
+  .diag-entry {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 0;
+    border-bottom: 1px solid #111;
+    color: #555;
+  }
+  .diag-entry .d-val { color: #c8c8c8; }
+  .diag-entry.fast .d-val { color: #7fff9e; }
+  .diag-entry.slow .d-val { color: #ff7070; }
+  .diag-entry.sep { border-top: 1px solid #222; margin-top: 3px; color: #333; font-size: 8px; }
+
+  /* ── PROCESS PANEL ── */
+  #process-panel {
+    position: fixed;
+    left: 14px;
+    bottom: 48px;
+    width: 260px;
+    min-height: 124px;
+    background: rgba(6,6,6,0.9);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 6px;
+    padding: 10px 12px;
+    z-index: 210;
+    display: none;
+    box-shadow: 0 0 22px rgba(255,255,255,0.04);
+    backdrop-filter: blur(10px);
+  }
+  #process-title {
+    color: #666;
+    letter-spacing: 0.16em;
+    font-size: 8px;
+    margin-bottom: 8px;
+  }
+  .process-step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 18px;
+    color: #505050;
+    font-size: 9px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    transition: color 0.2s ease, opacity 0.2s ease;
+    opacity: 0.45;
+  }
+  .process-step + .process-step {
+    margin-top: 4px;
+  }
+  .process-step.done {
+    color: #8e8e8e;
+    opacity: 0.7;
+  }
+  .process-step.active {
+    color: #f3d59f;
+    opacity: 1;
+  }
+  .step-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    position: relative;
+    flex: 0 0 auto;
+  }
+  .step-num {
+    width: 18px;
+    color: #777;
+    font-size: 8px;
+    letter-spacing: 0.1em;
+    flex: 0 0 auto;
+  }
+  .process-step.done .step-dot::after {
+    content: '✓';
+    position: absolute;
+    inset: -4px 0 0 1px;
+    font-size: 10px;
+    color: inherit;
+  }
+  .process-step.active .step-dot::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 1px solid rgba(243,213,159,0.35);
+    animation: process-pulse 0.95s ease-out infinite;
+  }
+  .process-step.active .step-dot::after {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  @keyframes process-pulse {
+    0% { transform: scale(0.6); opacity: 0.9; }
+    100% { transform: scale(1.5); opacity: 0; }
+  }
+
+  /* ── DISPLAY MODE: 全屏纯净 ── */
+  body.display-mode #shape-label,
+  body.display-mode #lang-btn,
+  body.display-mode #status-bar,
+  body.display-mode #process-panel { display: none !important; }
+
+  body.display-mode {
+    width: 100vw;
+    height: 100svh;
+    min-height: 100svh;
+    overflow: hidden;
+  }
+
+  body.display-mode #holo-wrap {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    transform: none;
+    width: min(92vw, 92svh);
+    height: min(92vw, 92svh);
+  }
+
+  /* ── VOLUME STRIP ── */
+  #vol-strip {
+    position: absolute;
+    bottom: 0; left: 0;
+    height: 2px;
+    width: 100%;
+    background: rgba(0,255,163,0.08);
+    overflow: hidden;
+  }
+  #vol-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--cyan);
+    box-shadow: 0 0 6px var(--cyan);
+    transition: width 0.04s ease-out;
+  }
+
+  /* ── LANG TOGGLE ── */
+  #lang-btn {
+    position: fixed;
+    top: 12px;
+    right: 16px;
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.18);
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  #lang-btn:hover {
+    border-color: var(--cyan);
+    box-shadow: 0 0 10px rgba(255,255,255,0.18);
+  }
+  #lang-label {
+    font-family: 'Orbitron', monospace;
+    font-size: 8px;
+    letter-spacing: 1px;
+    color: var(--cyan);
+    opacity: 0.6;
+  }
+
+</style>
+</head>
+<body>
+
+<div id="shape-label">IDLE</div>
+<button id="lang-btn" onclick="toggleLang()">
+  <span id="lang-label">EN</span>
+</button>
+<div id="holo-wrap">
+  <canvas id="holo-canvas"></canvas>
+  <div id="moon-video-overlay">
+    <div id="moon-video-stage">
+      <video id="moon-video" muted playsinline loop preload="auto"></video>
+    </div>
+  </div>
+</div>
+
+<div id="diag-panel" style="display:none">
+  <div id="diag-title">DIAGNOSTICS</div>
+  <div id="diag-log"></div>
+</div>
+
+<div id="process-panel">
+  <div id="process-title">PROCESS</div>
+  <div id="process-steps"></div>
+</div>
+
+<div id="status-bar">
+  <div id="vol-strip"><div id="vol-fill"></div></div>
+  <div id="status-text">TAP TO SPEAK</div>
+  <div id="transcript">—</div>
+  <button id="mic-btn" onclick="toggleMic()">
+    <svg id="mic-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e8e8e8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="2" width="6" height="12" rx="3"/>
+      <path d="M5 10a7 7 0 0 0 14 0"/>
+      <line x1="12" y1="19" x2="12" y2="22"/>
+      <line x1="9" y1="22" x2="15" y2="22"/>
+    </svg>
+  </button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ── MODE (display / control / standalone) ──
+const URL_PARAMS = new URLSearchParams(window.location.search);
+const MODE = URL_PARAMS.get('mode') || 'standalone';
+const INITIAL_PRESET = URL_PARAMS.get('preset');
+
+// ── STATE ──
+let state = 'idle';
+let isListening = false;
+let lang = localStorage.getItem('holoLang') || 'zh';
+let customGroup = null;
+let mediaRecorder = null;
+let audioChunks = [];
+let hasVoiceInput = false;
+let diagVisible = false;
+// ── AUDIO (volume bar + silence detection) ──
+let audioCtx = null, analyser = null, volStream = null, volRaf = null;
+
+function startVolumeMonitor(stream) {
+  volStream = stream;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 512;
+  analyser.smoothingTimeConstant = 0.7;
+  audioCtx.createMediaStreamSource(stream).connect(analyser);
+}
+
+function stopVolumeMonitor() {
+  if (volRaf) { cancelAnimationFrame(volRaf); volRaf = null; }
+  if (analyser) { try { analyser.disconnect(); } catch(e) {} analyser = null; }
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  volStream = null; // stream tracks stopped separately in mediaRecorder.onstop
+  const fill = document.getElementById('vol-fill');
+  if (fill) fill.style.width = '0%';
+}
+
+const STRINGS = {
+  en: {
+    idle:      'TAP TO SPEAK',
+    listening: 'LISTENING...',
+    thinking:  'GENERATING...',
+    result:    'TAP TO CONTINUE',
+    cached:    'CACHED ✓',
+    error:     'API ERROR',
+    codeErr:   'RENDER ERROR',
+    sent:      'SENT ✓',
+    speechErr: 'Please use Chrome for voice recognition',
+    flow_stt:  'Understanding speech...',
+    flow_intent: 'Resolving intent...',
+    flow_route: 'Preparing scene...',
+    flow_api_location: 'Checking location...',
+    flow_api_weather: 'Checking weather...',
+    flow_api_clock: 'Checking time...',
+    flow_local_moon: 'Checking local hologram asset...',
+    flow_render: 'Sending to hologram...',
+  },
+  zh: {
+    idle:      '按麦克风说话',
+    listening: '正在聆听...',
+    thinking:  '生成中...',
+    result:    '按麦克风继续',
+    cached:    '缓存命中 ✓',
+    error:     '接口错误',
+    codeErr:   '渲染错误',
+    sent:      '已发送 ✓',
+    speechErr: '请用Chrome浏览器以使用语音功能',
+    flow_stt:  '理解语音中...',
+    flow_intent: '解析意图中...',
+    flow_route: '准备画面中...',
+    flow_api_location: '查询位置中...',
+    flow_api_weather: '查询天气中...',
+    flow_api_clock: '查询时间中...',
+    flow_local_moon: '检查本地全息资源中...',
+    flow_render: '发送到全息画面...',
+  }
+};
+
+// ── DIAGNOSTICS ──
+let diagRecordStart = 0;
+function diagLog(label, ms, isSep) {
+  const panel = document.getElementById('diag-panel');
+  if (!panel || panel.style.display === 'none') return;
+  const log = document.getElementById('diag-log');
+  const entry = document.createElement('div');
+  const cls = isSep ? 'diag-entry sep' : ms < 600 ? 'diag-entry fast' : ms > 3000 ? 'diag-entry slow' : 'diag-entry';
+  entry.className = cls;
+  entry.innerHTML = isSep
+    ? `<span>${label}</span>`
+    : `<span>${label}</span><span class="d-val">${ms}ms</span>`;
+  log.appendChild(entry);
+  while (log.children.length > 20) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+
+// ── THREE.JS SETUP ──
+const canvas = document.getElementById('holo-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+camera.position.z = 3;
+
+// ── 四面棱锥摄像机（iPad 面朝上放桌上，棱锥扣在上面）──
+// 前/后视角：宽条（aspect=2），用 FOV 60
+// 左/右视角：窄条（aspect=0.5），用 FOV 90 保证粒子球不被裁切
+// Display mode still has a small safe margin on iPad-class screens.
+// Bring the hologram cameras slightly closer there to enlarge every preset
+// without changing each preset's local composition.
+const _cd = MODE === 'display' ? 2.8 : 3.0;
+const camFront = new THREE.PerspectiveCamera(60, 2, 0.1, 100);
+camFront.position.set(0, 0, _cd); camFront.lookAt(0, 0, 0);
+const camBack  = new THREE.PerspectiveCamera(60, 2, 0.1, 100);
+camBack.position.set(0, 0, -_cd); camBack.lookAt(0, 0, 0);
+const camLeft  = new THREE.PerspectiveCamera(90, 0.5, 0.1, 100);
+camLeft.position.set(-_cd, 0, 0); camLeft.lookAt(0, 0, 0);
+const camRight = new THREE.PerspectiveCamera(90, 0.5, 0.1, 100);
+camRight.position.set(_cd, 0, 0); camRight.lookAt(0, 0, 0);
+const TEXT_FACE_LAYER = 1;
+camFront.layers.enable(TEXT_FACE_LAYER);
+
+renderer.autoClear = false;
+
+let meshes = [];
+let particles = null;
+let clock = new THREE.Clock();
+
+// 环境光：保证 MeshStandardMaterial 生成的代码也能正常显示
+scene.add(new THREE.AmbientLight(0x333333, 2.0));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+dirLight.position.set(2, 3, 2);
+scene.add(dirLight);
+let scanActive = false;
+
+function resize() {
+  const s = canvas.parentElement.offsetWidth;
+  renderer.setSize(s, s);
+  renderer.setPixelRatio(window.devicePixelRatio);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Materials
+const holoMat = new THREE.MeshBasicMaterial({
+  color: 0xe8e8e8,
+  wireframe: true,
+  transparent: true,
+  opacity: 0.6,
+});
+
+const glowMat = new THREE.MeshBasicMaterial({
+  color: 0x555555,
+  wireframe: true,
+  transparent: true,
+  opacity: 0.25,
+});
+
+const HOLO_THEME = {
+  neutral: 0xe8e8e8,
+  edge: 0x7fd7ff,
+  warmA: 0xffc56a,
+  warmB: 0xff7b32,
+  warmC: 0xff4330,
+  bloom: 0xf4b6d7,
+  cyan: 0x7fd7ff,
+  cloud: 0xb8d8ea,
+  rain: 0x78c6ff,
+  snow: 0xeaf6ff,
+};
+
+function makeWireMat(color, opacity = 0.6) {
+  return new THREE.MeshBasicMaterial({
+    color,
+    wireframe: true,
+    transparent: true,
+    opacity,
+  });
+}
+
+function makeSolidMat(color, opacity = 0.28) {
+  return new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity,
+    wireframe: false,
+    depthWrite: false,
+  });
+}
+
+function createHoloTextPlane(opts = {}) {
+  const width = opts.width || 512;
+  const height = opts.height || 256;
+  const scaleX = opts.scaleX || 1.8;
+  const scaleY = opts.scaleY || 0.8;
+  const withCross = opts.cross !== false;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+
+  function makeMat(opacity = 0.95) {
+    return new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      opacity,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+  }
+
+  const planeGeo = new THREE.PlaneGeometry(scaleX, scaleY);
+  const front = new THREE.Mesh(planeGeo, makeMat(0.96));
+
+  const group = new THREE.Group();
+  group.add(front);
+  let cross = null;
+  if (withCross) {
+    cross = new THREE.Mesh(planeGeo.clone(), makeMat(0.36));
+    cross.rotation.y = Math.PI / 2;
+    group.add(cross);
+  }
+
+  return {
+    group,
+    update(drawFn) {
+      ctx.clearRect(0, 0, width, height);
+      drawFn(ctx, width, height);
+      texture.needsUpdate = true;
+    },
+    dispose() {
+      texture.dispose();
+      front.material.dispose();
+      front.geometry.dispose();
+      if (cross) {
+        cross.material.dispose();
+        cross.geometry.dispose();
+      }
+    }
+  };
+}
+
+function drawHoloPanel(ctx, width, height, drawInner) {
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = 'rgba(3, 8, 12, 0.26)';
+  ctx.fillRect(28, 20, width - 56, height - 40);
+  ctx.strokeStyle = 'rgba(127, 215, 255, 0.25)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(28, 20, width - 56, height - 40);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.strokeRect(38, 30, width - 76, height - 60);
+  ctx.fillStyle = 'rgba(255,255,255,0.025)';
+  for (let y = 28; y < height - 28; y += 6) {
+    ctx.fillRect(34, y, width - 68, 2);
+  }
+  drawInner(ctx, width, height);
+}
+
+const weatherCache = {
+  ts: 0,
+  data: null,
+  promise: null,
+};
+
+async function fetchVancouverWeather(force = false) {
+  const now = Date.now();
+  if (!force && weatherCache.data && now - weatherCache.ts < 10 * 60 * 1000) {
+    return weatherCache.data;
+  }
+  if (!force && weatherCache.promise) return weatherCache.promise;
+
+  const url = 'https://api.open-meteo.com/v1/forecast?latitude=49.25&longitude=-123.12&current=weather_code,temperature_2m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=America%2FVancouver&forecast_days=2';
+  weatherCache.promise = fetch(url)
+    .then(async res => {
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.reason || 'Weather fetch failed');
+      const tomorrowCode = data?.daily?.weather_code?.[1];
+      const tomorrowMin = data?.daily?.temperature_2m_min?.[1];
+      const tomorrowMax = data?.daily?.temperature_2m_max?.[1];
+      if (
+        !Number.isFinite(tomorrowCode) ||
+        !Number.isFinite(tomorrowMin) ||
+        !Number.isFinite(tomorrowMax)
+      ) {
+        throw new Error('Tomorrow forecast unavailable');
+      }
+      const next = {
+        currentCode: data?.current?.weather_code,
+        currentTemp: data?.current?.temperature_2m,
+        tomorrowCode,
+        tomorrowMin,
+        tomorrowMax,
+      };
+      weatherCache.ts = Date.now();
+      weatherCache.data = next;
+      weatherCache.promise = null;
+      return next;
+    })
+    .catch(err => {
+      weatherCache.promise = null;
+      throw err;
+    });
+  return weatherCache.promise;
+}
+
+function formatCelsiusRange(min, max) {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return '--°C - --°C';
+  const low = Math.round(Math.min(min, max));
+  const high = Math.round(Math.max(min, max));
+  return `${low}°C - ${high}°C`;
+}
+
+let processRunId = 0;
+
+function getProcessSteps(kind) {
+  const steps = [
+    { key: 'stt', i18n: 'flow_stt' },
+    { key: 'intent', i18n: 'flow_intent' },
+    { key: 'route', i18n: 'flow_route' },
+  ];
+  if (kind === 'clock') {
+    steps.push({ key: 'location', i18n: 'flow_api_location' });
+    steps.push({ key: 'api', i18n: 'flow_api_clock' });
+  } else if (kind === 'weather') {
+    steps.push({ key: 'location', i18n: 'flow_api_location' });
+    steps.push({ key: 'api', i18n: 'flow_api_weather' });
+  } else if (kind === 'moon') {
+    steps.push({ key: 'local', i18n: 'flow_local_moon' });
+  }
+  steps.push({ key: 'render', i18n: 'flow_render' });
+  return steps;
+}
+
+function getProcessStepDelay(stepKey, preset) {
+  if (stepKey === 'stt') return 400 + Math.round(Math.random() * 500);
+  if (stepKey === 'intent') return 900 + Math.round(Math.random() * 900);
+  if (stepKey === 'route' && preset) return 3000 + Math.round(Math.random() * 2000);
+  if (stepKey === 'location') return 700 + Math.round(Math.random() * 700);
+  if (stepKey === 'api') return 700 + Math.round(Math.random() * 700);
+  if (stepKey === 'local') return 700 + Math.round(Math.random() * 500);
+  if (stepKey === 'render') return 500 + Math.round(Math.random() * 500);
+  return 600 + Math.round(Math.random() * 250);
+}
+
+function renderProcessStepInBar(steps, activeIndex, doneSet) {
+  const statusEl = document.getElementById('status-text');
+  const transcriptEl = document.getElementById('transcript');
+  if (!statusEl || !transcriptEl) return;
+  if (activeIndex < 0) {
+    statusEl.textContent = STRINGS[lang].thinking;
+    transcriptEl.textContent = STRINGS[lang].flow_render;
+    return;
+  }
+  const step = steps[activeIndex];
+  statusEl.textContent = STRINGS[lang].thinking;
+  transcriptEl.textContent = STRINGS[lang][step.i18n];
+}
+
+async function runProcessFlow(text) {
+  if (MODE !== 'control') return;
+  const myId = ++processRunId;
+  const preset = findPreset(text);
+  const kind = preset === 'weather'
+    ? 'weather'
+    : preset === 'clock'
+      ? 'clock'
+      : preset === 'moon'
+        ? 'moon'
+        : 'general';
+  const steps = getProcessSteps(kind);
+  const doneSet = new Set();
+  for (let i = 0; i < steps.length; i++) {
+    if (myId !== processRunId) return;
+    renderProcessStepInBar(steps, i, doneSet);
+    const delay = getProcessStepDelay(steps[i].key, preset);
+    await new Promise(resolve => setTimeout(resolve, delay));
+    doneSet.add(i);
+  }
+  renderProcessStepInBar(steps, -1, doneSet);
+}
+
+// ── BUILD SHAPES ──
+function clearScene() {
+  meshes.forEach(m => scene.remove(m));
+  meshes = [];
+  if (particles) { scene.remove(particles); particles = null; }
+  if (customGroup) {
+    if (typeof customGroup.dispose === 'function') {
+      try { customGroup.dispose(); } catch(e) {}
+    }
+    scene.remove(customGroup);
+    customGroup = null;
+  }
+}
+
+const moonOverlay = document.getElementById('moon-video-overlay');
+const moonVideo = document.getElementById('moon-video');
+let moonOverlayVisible = false;
+const GENERATED_VISUAL_SCALE = 1.5;
+
+function hideMoonOverlay() {
+  if (!moonOverlay || !moonVideo) return;
+  moonOverlay.style.display = 'none';
+  moonOverlayVisible = false;
+  try { moonVideo.pause(); } catch(e) {}
+  moonVideo.removeAttribute('src');
+  try { moonVideo.load(); } catch(e) {}
+}
+
+function showMoonOverlay() {
+  if (!moonOverlay || !moonVideo) return;
+  if (moonVideo.src !== `${location.origin}/api/local-asset?name=moon.mp4`) {
+    moonVideo.src = '/api/local-asset?name=moon.mp4';
+  }
+  moonOverlay.style.display = 'flex';
+  moonOverlayVisible = true;
+  const playPromise = moonVideo.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch(() => {});
+  }
+}
+
+function buildIdleParticles() {
+  clearScene();
+  const geo = new THREE.BufferGeometry();
+  const count = 2000;
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    // 多层球壳：核心密集，外层稀疏
+    const layer = Math.random();
+    const r = layer < 0.5
+      ? 0.6 + Math.random() * 0.3          // 内核
+      : layer < 0.85
+        ? 0.95 + Math.random() * 0.25      // 主球壳
+        : 1.3 + Math.random() * 0.35;      // 外晕
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    pos[i*3]   = r * Math.sin(phi) * Math.cos(theta);
+    pos[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+    pos[i*3+2] = r * Math.cos(phi);
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ color: 0xe8e8e8, size: 0.012, transparent: true, opacity: 0.85 });
+  particles = new THREE.Points(geo, mat);
+  scene.add(particles);
+}
+
+// ── HOLOGRAM 4-PANEL RENDER ──
+// 屏幕十字布局（WebGL 坐标系，原点左下角，Y 向上）：
+//
+//   ┌──────┬────────┬──────┐
+//   │      │ 后视角  │      │  y = 3q → S
+//   ├──────┼────────┼──────┤
+//   │ 左视  │ 黑色   │ 右视  │  y = q  → 3q
+//   ├──────┼────────┼──────┤
+//   │      │ 前视角  │      │  y = 0  → q
+//   └──────┴────────┴──────┘
+//
+// iPad 面朝上放桌上，棱锥扣上去：
+// 屏幕底部 → 反射给正前方观看者（camFront）
+// 屏幕顶部 → 反射给正后方观看者（camBack）
+function renderHologram() {
+  const S = Math.min(canvas.clientWidth, canvas.clientHeight);
+  const q = Math.floor(S / 4);
+  const h = q * 2;
+  const offset = Math.floor((S - q * 4) / 2);
+
+  renderer.clear();
+  renderer.setScissorTest(true);
+
+  // [摄像机, x, y, 宽, 高]
+  const panels = [
+    [camFront, offset + q,     offset,       h, q],  // 底部宽条 → 前视角
+    [camBack,  offset + q,     offset + 3*q, h, q],  // 顶部宽条 → 后视角
+    [camLeft,  offset,         offset + q,   q, h],  // 左侧窄条
+    [camRight, offset + 3*q,   offset + q,   q, h],  // 右侧窄条
+  ];
+
+  panels.forEach(([cam, x, y, w, ht]) => {
+    renderer.setViewport(x, y, w, ht);
+    renderer.setScissor(x, y, w, ht);
+    renderer.render(scene, cam);
+  });
+
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, S, S);
+}
+
+// ── ANIMATION LOOP ──
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  if (particles) {
+    const isActive = state === 'listening' || state === 'thinking';
+    particles.rotation.y += isActive ? 0.016 : 0.006;
+    const scale = state === 'listening' ? 1 + Math.sin(t * 6) * 0.08
+                : state === 'thinking'  ? 1 + Math.sin(t * 3.5) * 0.05 + Math.sin(t * 11) * 0.025
+                : 1;
+    particles.scale.setScalar(scale);
+  }
+
+  // Per-frame tick for dynamically generated scenes
+  if (customGroup && customGroup.tick) {
+    try { customGroup.tick(t); } catch(e) {}
+  }
+
+  if (MODE === 'display') {
+    renderHologram();
+  } else {
+    renderer.clear();
+    renderer.render(scene, camera);
+  }
+}
+
+animate();
+buildIdleParticles();
+
+// ── WHISPER STT (Groq) ──
+function submitRecording() {
+  if (!isListening) return;
+  isListening = false;
+  stopVolumeMonitor();
+  document.getElementById('mic-btn').classList.remove('listening');
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop(); // triggers onstop → sendToWhisper
+  }
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+function showVoiceError(message) {
+  setState('idle');
+  const statusEl = document.getElementById('status-text');
+  const transcriptEl = document.getElementById('transcript');
+  if (statusEl) statusEl.textContent = 'MIC ERROR';
+  if (transcriptEl) transcriptEl.textContent = message;
+}
+
+function getVoiceSupportError() {
+  if (MODE === 'display') return 'Display mode has no mic input';
+  if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+    return 'Mic requires localhost or HTTPS';
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return 'This browser does not support mic input';
+  }
+  if (typeof MediaRecorder === 'undefined') {
+    return 'This browser does not support recording';
+  }
+  return '';
+}
+
+async function requestMicStream() {
+  const attempts = [
+    { audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: false }, video: false },
+    { audio: { noiseSuppression: true, echoCancellation: true }, video: false },
+    { audio: true, video: false },
+  ];
+
+  let lastError = null;
+  for (const constraints of attempts) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error('Unable to access microphone');
+}
+
+async function postCommand(text, code, preset = null) {
+  await fetch('/api/state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ command: text, code: code || null, preset: preset || null })
+  });
+}
+
+async function sendToWhisper(blob, mimeType) {
+  setState('thinking');
+  document.getElementById('shape-label').textContent = '...';
+  document.getElementById('transcript').textContent = '...';
+  diagLog('── new command ──', 0, true);
+  if (diagRecordStart) diagLog('recording', Math.round(performance.now() - diagRecordStart));
+  try {
+    const base64 = await blobToBase64(blob);
+    const t0 = performance.now();
+    const res = await fetch('/api/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audio: base64, mimeType })
+    });
+    const data = await res.json();
+    diagLog('STT (Whisper)', Math.round(performance.now() - t0));
+    if (!res.ok) throw new Error(data?.error || 'Transcription failed');
+    const text = data.text?.trim();
+    if (!text) { setState('idle'); return; }
+    document.getElementById('transcript').textContent = text;
+
+    if (MODE !== 'display') {
+      await runProcessFlow(text);
+      askClaude(text);
+    } else {
+      // display 模式下 iPad 不应该收到语音，但防御性处理
+      askClaude(text);
+    }
+  } catch(e) {
+    console.error(e);
+    document.getElementById('status-text').textContent = 'STT ERROR';
+    setTimeout(() => setState('idle'), 2000);
+  }
+}
+
+async function toggleMic() {
+  if (isListening) {
+    submitRecording();
+    return;
+  }
+  try {
+    const supportError = getVoiceSupportError();
+    if (supportError) {
+      showVoiceError(supportError);
+      return;
+    }
+
+    const stream = await requestMicStream();
+    isListening = true;
+    hasVoiceInput = false;
+    audioChunks = [];
+
+    startVolumeMonitor(stream);
+
+    const freqData = new Uint8Array(analyser.frequencyBinCount);
+    const fill = document.getElementById('vol-fill');
+    let lastVoiceTime = 0;
+    let onsetFrames = 0;
+    // 只对人声频段（约 300–3500 Hz）做阈值判断，避免宽频噪声（风扇）误触发
+    // fftSize=512, 44.1 kHz → 每 bin ≈ 86 Hz → bin 4–40 ≈ 344–3440 Hz
+    const SPEECH_LO = 4, SPEECH_HI = 40;
+    const VOICE_THRESHOLD = 28;  // 人声频段均值阈值（0–255 scale）
+    const ONSET_FRAMES = 3;      // 需连续 N 帧超阈值才算开始说话
+    const SILENCE_MS = 1000;
+
+    function tick() {
+      if (!isListening || !analyser) return;
+      analyser.getByteFrequencyData(freqData);
+      // 人声频段均值用于触发判断
+      let speechSum = 0;
+      for (let i = SPEECH_LO; i <= SPEECH_HI; i++) speechSum += freqData[i];
+      const speechAvg = speechSum / (SPEECH_HI - SPEECH_LO + 1);
+      // 全频段均值仅用于音量条显示
+      const displayAvg = freqData.reduce((a, b) => a + b, 0) / freqData.length;
+      fill.style.width = Math.min(displayAvg * 3.5, 100) + '%';
+      if (speechAvg > VOICE_THRESHOLD) {
+        onsetFrames++;
+        if (onsetFrames >= ONSET_FRAMES) {
+          hasVoiceInput = true;
+          lastVoiceTime = Date.now();
+        }
+      } else {
+        onsetFrames = 0;
+        if (hasVoiceInput && (Date.now() - lastVoiceTime) > SILENCE_MS) {
+          submitRecording();
+          return;
+        }
+      }
+      volRaf = requestAnimationFrame(tick);
+    }
+    tick();
+
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      if (!hasVoiceInput || audioChunks.length === 0) { setState('idle'); return; }
+      const mimeType = mediaRecorder.mimeType || 'audio/webm';
+      await sendToWhisper(new Blob(audioChunks, { type: mimeType }), mimeType);
+    };
+    mediaRecorder.start();
+
+    document.getElementById('mic-btn').classList.add('listening');
+    document.getElementById('transcript').textContent = '—';
+    diagRecordStart = performance.now();
+    setState('listening');
+    // 立刻通知 display 端：开始录音了
+    if (MODE === 'control') {
+      fetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'listening' })
+      }).catch(() => {});
+    }
+  } catch(e) {
+    console.error('Mic error:', e);
+    isListening = false;
+    const message =
+      e?.name === 'NotAllowedError' ? 'Mic permission denied' :
+      e?.name === 'NotFoundError' ? 'No microphone found' :
+      e?.message || 'Unable to start mic';
+    showVoiceError(message);
+  }
+}
+
+// ── CODE CACHE ──
+// 缓存的是生成的 Three.js 代码字符串，而非形状名
+const codeCache = JSON.parse(localStorage.getItem('holoCodeCache') || '{}');
+
+function normalizeKey(text) {
+  return text.toLowerCase()
+    .replace(/[，。！？、\s]+/g, ' ')
+    .replace(/\b(给我|显示|展示|一个|show me|display|a |an |the )\b/g, '')
+    .trim().slice(0, 60);
+}
+
+function saveCacheEntry(text, code) {
+  codeCache[normalizeKey(text)] = code;
+  try { localStorage.setItem('holoCodeCache', JSON.stringify(codeCache)); } catch(e) {}
+}
+
+function checkCacheEntry(text) {
+  const key = normalizeKey(text);
+  if (codeCache[key]) return codeCache[key];
+  for (const [k, v] of Object.entries(codeCache)) {
+    if (key.includes(k) || k.includes(key)) return v;
+  }
+  return null;
+}
+
+// ── EXECUTE GENERATED THREE.JS CODE ──
+function executeGeneratedCode(code) {
+  try {
+    // 兼容模型可能带上 markdown fence 的情况
+    const clean = code.replace(/^```[\w]*\n?/gm, '').replace(/^```\s*$/gm, '').trim();
+    const fn = new Function('THREE', clean);
+    const result = fn(THREE);
+    if (result && result.isObject3D) {
+      clearScene();
+      hideMoonOverlay();
+      result.scale.multiplyScalar(GENERATED_VISUAL_SCALE);
+      customGroup = result;
+      scene.add(customGroup);
+      return true;
+    }
+    console.warn('[HOLO] Generated code did not return an Object3D. Got:', result);
+    return false;
+  } catch(e) {
+    console.error('[HOLO] Code execution error:', e.message);
+    return false;
+  }
+}
+
+function weatherCodeToKind(code) {
+  if (code === 0) return 'sunny';
+  if ([1, 2, 3].includes(code)) return 'cloudy';
+  if ([45, 48].includes(code)) return 'fog';
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow';
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'rain';
+  if ([95, 96, 99].includes(code)) return 'storm';
+  return 'cloudy';
+}
+
+function weatherKindLabel(kind) {
+  const labels = {
+    en: {
+      sunny: 'Sunny',
+      cloudy: 'Cloudy',
+      fog: 'Foggy',
+      rain: 'Rainy',
+      snow: 'Snow',
+      storm: 'Storm',
+    },
+    zh: {
+      sunny: '晴天',
+      cloudy: '多云',
+      fog: '有雾',
+      rain: '下雨',
+      snow: '下雪',
+      storm: '雷雨',
+    }
+  };
+  return labels.en[kind] || 'Weather';
+}
+
+function drawRoundedCloud(ctx, x, y, scale, fill, stroke) {
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 3 * scale;
+  ctx.beginPath();
+  ctx.arc(x - 58 * scale, y + 4 * scale, 34 * scale, Math.PI * 0.95, Math.PI * 1.95);
+  ctx.arc(x - 14 * scale, y - 16 * scale, 46 * scale, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.arc(x + 38 * scale, y + 2 * scale, 36 * scale, Math.PI * 1.15, Math.PI * 1.95);
+  ctx.arc(x + 2 * scale, y + 24 * scale, 88 * scale, 0.02, Math.PI * 0.98);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawWeatherScene(ctx, width, height, kind, t) {
+  ctx.clearRect(0, 0, width, height);
+  const cx = width / 2;
+  const cy = height / 2 - 118;
+
+  if (kind === 'sunny') {
+    const rot = t * 0.2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.strokeStyle = '#f8d36f';
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      const r1 = 112 + Math.sin(t * 1.5) * 8;
+      const r2 = 174 + Math.sin(t * 1.5) * 10;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = '#fff3c8';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 94 + Math.sin(t * 1.4) * 5, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  const cloudX = cx + Math.sin(t * 0.5) * 8;
+  const cloudY = cy - (kind === 'cloudy' ? 4 : 0);
+  drawRoundedCloud(ctx, cloudX, cloudY, 1.48, 'rgba(246,250,255,0.92)', 'rgba(206,216,226,0.95)');
+  if (kind === 'cloudy' || kind === 'fog') {
+    drawRoundedCloud(ctx, cloudX - 118, cloudY + 38, 0.88, 'rgba(238,244,248,0.7)', 'rgba(214,220,226,0.6)');
+    return;
+  }
+
+  if (kind === 'rain' || kind === 'storm') {
+    ctx.strokeStyle = '#7dbfff';
+    ctx.lineWidth = 12;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const local = (t * 148 + i * 34) % 142;
+      const x = cx - 108 + i * 54;
+      const y = cy + 118 + local * 0.92;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 42);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  if (kind === 'snow') {
+    ctx.strokeStyle = '#f2fbff';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const local = (t * 62 + i * 28) % 118;
+      const x = cx - 86 + i * 56 + Math.sin(t * 0.9 + i) * 10;
+      const y = cy + 112 + local;
+      ctx.beginPath();
+      ctx.moveTo(x - 14, y);
+      ctx.lineTo(x + 14, y);
+      ctx.moveTo(x, y - 14);
+      ctx.lineTo(x, y + 14);
+      ctx.stroke();
+    }
+  }
+}
+
+function createCloudParticleField(count = 7000) {
+  const group = new THREE.Group();
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const seeds = new Float32Array(count * 4);
+  const colorA = new THREE.Color(0xf6fbff);
+  const colorB = new THREE.Color(0xdbe8ef);
+
+  function insideCloud(x, y) {
+    const puffs = [
+      { x: -0.62, y: 0.02, r: 0.34 },
+      { x: -0.18, y: 0.16, r: 0.46 },
+      { x: 0.28, y: 0.06, r: 0.38 },
+      { x: 0.02, y: -0.14, r: 0.56 },
+    ];
+    for (const puff of puffs) {
+      const dx = x - puff.x;
+      const dy = y - puff.y;
+      if (dx * dx + dy * dy <= puff.r * puff.r) return true;
+    }
+    return false;
+  }
+
+  let i = 0;
+  while (i < count) {
+    const x = (Math.random() * 2 - 1) * 1.08;
+    const y = (Math.random() * 2 - 1) * 0.78;
+    if (!insideCloud(x, y)) continue;
+    const z = (Math.random() * 2 - 1) * 0.18;
+    const idx = i * 3;
+    positions[idx] = x;
+    positions[idx + 1] = y;
+    positions[idx + 2] = z;
+    const mix = 0.32 + Math.random() * 0.68;
+    const color = colorA.clone().lerp(colorB, Math.random() * 0.4);
+    colors[idx] = color.r * mix;
+    colors[idx + 1] = color.g * mix;
+    colors[idx + 2] = color.b * mix;
+    const seedIdx = i * 4;
+    seeds[seedIdx] = x;
+    seeds[seedIdx + 1] = y;
+    seeds[seedIdx + 2] = Math.random() * Math.PI * 2;
+    seeds[seedIdx + 3] = 0.55 + Math.random() * 0.9;
+    i++;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  const material = new THREE.PointsMaterial({
+    size: 0.025,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
+  });
+
+  const points = new THREE.Points(geometry, material);
+  points.position.set(0, 0.22, 0);
+  points.scale.set(1.65, 1.3, 1.0);
+  group.add(points);
+
+  group.tick = t => {
+    const pos = geometry.attributes.position;
+    for (let j = 0; j < count; j++) {
+      const idx = j * 3;
+      const seedIdx = j * 4;
+      const baseX = seeds[seedIdx];
+      const baseY = seeds[seedIdx + 1];
+      const phase = seeds[seedIdx + 2];
+      const speed = seeds[seedIdx + 3];
+      pos.array[idx] = baseX + Math.sin(t * speed + phase) * 0.022;
+      pos.array[idx + 1] = baseY + Math.cos(t * (speed * 0.9) + phase * 0.8) * 0.03;
+      pos.array[idx + 2] = Math.sin(t * (speed * 1.2) + phase) * 0.045;
+    }
+    pos.needsUpdate = true;
+    const pulse = 1 + Math.sin(t * 1.3) * 0.045;
+    points.scale.set(1.65 * pulse, 1.3 * pulse, 1);
+    material.opacity = 0.72 + (Math.sin(t * 1.6) * 0.08 + 0.08);
+    group.position.x = Math.sin(t * 0.28) * 0.08;
+  };
+
+  group.dispose = () => {
+    geometry.dispose();
+    material.dispose();
+  };
+
+  return group;
+}
+
+function createWeatherSkyHologram() {
+  const group = new THREE.Group();
+  let currentType = 'cloudy';
+  let weatherVisual = null;
+  const weatherLocationFontBoost = MODE === 'display' ? 20 : 0;
+  const weatherTempFontBoost = MODE === 'display' ? 40 : 0;
+  const HOLO_SCENE_RADIUS = 1.5;
+  const WEATHER_SAFE_WIDTH = HOLO_SCENE_RADIUS * 1.55;
+  const WEATHER_SAFE_HEIGHT = HOLO_SCENE_RADIUS * 1.4;
+  const WEATHER_SAFE_DEPTH = HOLO_SCENE_RADIUS * 1.1;
+  const locationDisplay = createHoloTextPlane({ width: 1280, height: 280, scaleX: 1.82, scaleY: 0.38, cross: false });
+  const tempDisplay = createHoloTextPlane({ width: 1280, height: 280, scaleX: 1.82, scaleY: 0.38, cross: false });
+  let refreshTimer = null;
+  locationDisplay.group.position.set(0, -0.9, 0.04);
+  tempDisplay.group.position.set(0, -1.18, 0.04);
+  locationDisplay.group.layers.set(TEXT_FACE_LAYER);
+  tempDisplay.group.layers.set(TEXT_FACE_LAYER);
+
+  function updateWeatherText(locationText, tempText) {
+    locationDisplay.update((ctx, width, height) => {
+      ctx.clearRect(0, 0, width, height);
+      ctx.save();
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+      ctx.fillStyle = '#d8f7ff';
+      ctx.font = `${144 + weatherLocationFontBoost}px "Orbitron", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(143, 239, 255, 0.34)';
+      ctx.shadowBlur = 10;
+      ctx.fillText(locationText, width / 2, height / 2 + 2);
+      ctx.restore();
+    });
+    tempDisplay.update((ctx, width, height) => {
+      ctx.clearRect(0, 0, width, height);
+      ctx.save();
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+      ctx.fillStyle = '#f6feff';
+      ctx.font = `${154 + weatherTempFontBoost}px "Share Tech Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(143, 239, 255, 0.38)';
+      ctx.shadowBlur = 12;
+      ctx.fillText(tempText, width / 2, height / 2 + 3);
+      ctx.restore();
+    });
+  }
+
+  function refreshWeatherDisplay(force = false) {
+    fetchVancouverWeather(force)
+      .then(data => {
+        buildVisual(weatherCodeToKind(data.tomorrowCode));
+        updateWeatherText('VANCOUVER', formatCelsiusRange(data.tomorrowMin, data.tomorrowMax));
+      })
+      .catch(() => {
+        buildVisual('fog');
+        updateWeatherText('VANCOUVER', 'N/A');
+      });
+  }
+
+  function disposeObject3D(root) {
+    root.traverse(obj => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach(mat => mat.dispose());
+        else obj.material.dispose();
+      }
+    });
+  }
+
+  function makeWeatherMat(color, opacity = 0.6) {
+    return new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+  }
+
+  function fitWeatherVisual(root) {
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+    const scale = Math.min(
+      WEATHER_SAFE_WIDTH / Math.max(size.x, 0.001),
+      WEATHER_SAFE_HEIGHT / Math.max(size.y, 0.001),
+      WEATHER_SAFE_DEPTH / Math.max(size.z, 0.001),
+      1
+    );
+    root.scale.multiplyScalar(scale);
+    root.updateMatrixWorld(true);
+    const fittedBox = new THREE.Box3().setFromObject(root);
+    const fittedCenter = fittedBox.getCenter(new THREE.Vector3());
+    const fittedSize = fittedBox.getSize(new THREE.Vector3());
+    root.position.x -= fittedCenter.x;
+    root.position.y -= fittedCenter.y - fittedSize.y * 0.06;
+    root.position.z -= fittedCenter.z;
+  }
+
+  function makeWeatherParticleMat(color, size = 0.035, opacity = 0.66) {
+    return new THREE.PointsMaterial({
+      color,
+      size,
+      transparent: true,
+      opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+  }
+
+  function makeWeatherPolyline(points, opts = {}) {
+    const color = opts.color || 0x8fefff;
+    const opacity = opts.opacity ?? 0.66;
+    const size = opts.size || 0.035;
+    const density = opts.density || 28;
+    const jitter = opts.jitter || 0.01;
+    const zJitter = opts.zJitter || 0.03;
+    const coords = [];
+
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      for (let j = 0; j < density; j++) {
+        const t = j / Math.max(density - 1, 1);
+        coords.push(
+          a.x + (b.x - a.x) * t + (Math.random() - 0.5) * jitter,
+          a.y + (b.y - a.y) * t + (Math.random() - 0.5) * jitter,
+          a.z + (b.z - a.z) * t + (Math.random() - 0.5) * zJitter
+        );
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(coords, 3));
+    const material = makeWeatherParticleMat(color, size, opacity);
+    const pointsObj = new THREE.Points(geometry, material);
+    pointsObj.userData.dispose = () => {
+      geometry.dispose();
+      material.dispose();
+    };
+    return pointsObj;
+  }
+
+  function makeWeatherRing(radiusX, radiusY, opts = {}) {
+    const color = opts.color || 0x8fefff;
+    const opacity = opts.opacity ?? 0.4;
+    const size = opts.size || 0.032;
+    const count = opts.count || 180;
+    const depth = opts.depth || 0.06;
+    const coords = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const a = i / count * Math.PI * 2;
+      coords[i * 3] = Math.cos(a) * radiusX + (Math.random() - 0.5) * 0.01;
+      coords[i * 3 + 1] = Math.sin(a) * radiusY + (Math.random() - 0.5) * 0.01;
+      coords[i * 3 + 2] = (Math.random() - 0.5) * depth;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(coords, 3));
+    const material = makeWeatherParticleMat(color, size, opacity);
+    const pointsObj = new THREE.Points(geometry, material);
+    pointsObj.userData.dispose = () => {
+      geometry.dispose();
+      material.dispose();
+    };
+    return pointsObj;
+  }
+
+  function buildCloudVolume(config = {}) {
+    const {
+      x = 0,
+      y = 0,
+      z = 0,
+      scale = 1,
+      particleCount = 2800,
+      particleSize = 0.022,
+      particleOpacity = 0.72,
+      driftAmp = 0.04,
+    } = config;
+
+    const cloud = new THREE.Group();
+    cloud.position.set(x, y, z);
+    cloud.scale.setScalar(scale);
+
+    const lobes = [
+      { pos: new THREE.Vector3(-0.78, -0.02, 0.06), scl: new THREE.Vector3(0.74, 0.58, 0.66), count: Math.round(particleCount * 0.8) },
+      { pos: new THREE.Vector3(-0.02, 0.16, 0.04), scl: new THREE.Vector3(0.88, 0.7, 0.76), count: particleCount },
+      { pos: new THREE.Vector3(0.78, 0.0, -0.02), scl: new THREE.Vector3(0.7, 0.54, 0.62), count: Math.round(particleCount * 0.72) },
+      { pos: new THREE.Vector3(0.02, -0.24, 0.0), scl: new THREE.Vector3(1.08, 0.58, 0.82), count: Math.round(particleCount * 1.05) },
+    ];
+
+    const fields = lobes.map((cfg, i) => {
+      const field = createCloudParticleField(cfg.count);
+      field.position.copy(cfg.pos);
+      field.scale.copy(cfg.scl);
+      field.userData.basePosition = cfg.pos.clone();
+      field.userData.baseScale = cfg.scl.clone();
+      field.userData.phase = i * 0.9 + Math.random() * 0.4;
+      field.userData.driftAmp = driftAmp * (0.8 + i * 0.12);
+      field.userData.baseRotZ = (Math.random() - 0.5) * 0.14;
+      field.rotation.z = field.userData.baseRotZ;
+      const particleMesh = field.children[0];
+      if (particleMesh?.material) {
+        particleMesh.material.size = particleSize;
+        particleMesh.material.opacity = particleOpacity * (0.92 - i * 0.08);
+      }
+      cloud.add(field);
+      return field;
+    });
+
+    cloud.userData.fields = fields;
+    cloud.userData.baseX = x;
+    cloud.userData.baseY = y;
+    cloud.userData.phase = Math.random() * Math.PI * 2;
+    cloud.userData.dispose = () => {
+      fields.forEach(field => {
+        if (field.dispose) field.dispose();
+      });
+    };
+    return cloud;
+  }
+
+  function buildSunVolume() {
+    const sun = new THREE.Group();
+    const core = makeWeatherRing(0.36, 0.36, { color: 0xffefb6, opacity: 0.82, size: 0.05, count: 360, depth: 0.12 });
+    const halo = makeWeatherRing(0.58, 0.58, { color: 0xffd96a, opacity: 0.38, size: 0.036, count: 220, depth: 0.14 });
+    const rayGroup = new THREE.Group();
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      const ray = makeWeatherPolyline([
+        new THREE.Vector3(Math.cos(a) * 0.78, Math.sin(a) * 0.78, 0),
+        new THREE.Vector3(Math.cos(a) * 1.28, Math.sin(a) * 1.28, 0),
+      ], { color: 0xffd96a, opacity: 0.52, size: 0.034, density: 18, jitter: 0.008 });
+      rayGroup.add(ray);
+    }
+    sun.add(core, halo, rayGroup);
+    sun.userData.core = core;
+    sun.userData.rings = [halo];
+    sun.userData.rayGroup = rayGroup;
+    return sun;
+  }
+
+  function buildRainVolume(includeBolt = false) {
+    const group = new THREE.Group();
+    const cloud = buildCloudVolume({ y: 0.38, scale: 1.18, particleCount: 4200, opacity: 0.13 });
+    group.add(cloud);
+    group.userData.clouds = [cloud];
+
+    const drops = [];
+    [-0.9, -0.28, 0.32, 0.92].forEach((x, i) => {
+      const drop = makeWeatherPolyline([
+        new THREE.Vector3(0.06, 0.14, 0),
+        new THREE.Vector3(-0.08, -0.26, 0.02),
+      ], { color: 0x8fefff, opacity: 0.54 + i * 0.04, size: 0.03, density: 18, jitter: 0.008 });
+      drop.position.set(x, -0.74 - i * 0.08, (i % 2 ? 0.18 : -0.12));
+      drop.userData.startY = drop.position.y;
+      drop.userData.speed = 0.9 + i * 0.08;
+      drops.push(drop);
+      group.add(drop);
+    });
+    group.userData.drops = drops;
+
+    if (includeBolt) {
+      const bolt = makeWeatherPolyline([
+        new THREE.Vector3(0.18, 0.24, 0),
+        new THREE.Vector3(-0.02, -0.08, 0.04),
+        new THREE.Vector3(0.16, -0.08, 0.02),
+        new THREE.Vector3(-0.12, -0.48, 0),
+      ], { color: 0xffd96a, opacity: 0.72, size: 0.036, density: 16, jitter: 0.008 });
+      bolt.position.set(0.6, -0.42, 0.08);
+      group.add(bolt);
+      group.userData.bolt = bolt;
+    }
+
+    return group;
+  }
+
+  function buildSnowVolume() {
+    const group = new THREE.Group();
+    const cloud = buildCloudVolume({ y: 0.38, scale: 1.18, particleCount: 4200, opacity: 0.13 });
+    group.add(cloud);
+    group.userData.clouds = [cloud];
+
+    const flakes = [];
+    [-0.92, -0.28, 0.28, 0.9].forEach((x, i) => {
+      const flake = new THREE.Group();
+      const arms = [
+        [new THREE.Vector3(-0.12, 0, 0), new THREE.Vector3(0.12, 0, 0)],
+        [new THREE.Vector3(0, -0.12, 0), new THREE.Vector3(0, 0.12, 0)],
+        [new THREE.Vector3(-0.08, -0.08, 0), new THREE.Vector3(0.08, 0.08, 0)],
+        [new THREE.Vector3(-0.08, 0.08, 0), new THREE.Vector3(0.08, -0.08, 0)],
+      ];
+      arms.forEach(seg => flake.add(makeWeatherPolyline(seg, { color: 0xf2fbff, opacity: 0.56, size: 0.024, density: 10, jitter: 0.006 })));
+      flake.position.set(x, -0.86 - i * 0.08, i % 2 ? 0.16 : -0.14);
+      flake.userData.startY = flake.position.y;
+      flake.userData.speed = 0.26 + i * 0.04;
+      flake.userData.drift = Math.random() * Math.PI * 2;
+      flakes.push(flake);
+      group.add(flake);
+    });
+    group.userData.flakes = flakes;
+    return group;
+  }
+
+  function buildFogVolume() {
+    const group = new THREE.Group();
+    const cloud = buildCloudVolume({ y: 0.42, scale: 1.22, particleCount: 4300, opacity: 0.13 });
+    group.add(cloud);
+    group.userData.clouds = [cloud];
+
+    const fogBands = [];
+    [-0.58, -0.9, -1.2].forEach((y, i) => {
+      const band = makeWeatherRing(1.02 - i * 0.08, 0.34 - i * 0.03, {
+        color: 0xb9edff,
+        opacity: 0.2 + i * 0.04,
+        size: 0.024,
+        count: 140,
+        depth: 0.04,
+      });
+      band.position.set(0, y, i % 2 ? 0.12 : -0.08);
+      fogBands.push(band);
+      group.add(band);
+    });
+    group.userData.fogBands = fogBands;
+    return group;
+  }
+
+  function buildCloudyVolume() {
+    const group = new THREE.Group();
+    const main = buildCloudVolume({
+      x: 0.1,
+      y: 0.28,
+      scale: 1.24,
+      particleCount: 1700,
+      particleSize: 0.019,
+      particleOpacity: 0.5,
+      driftAmp: 0.07,
+    });
+    const small = buildCloudVolume({
+      x: -0.88,
+      y: -0.02,
+      z: -0.14,
+      scale: 0.76,
+      particleCount: 620,
+      particleSize: 0.016,
+      particleOpacity: 0.28,
+      driftAmp: 0.09,
+    });
+    group.add(main, small);
+    group.userData.clouds = [main, small];
+    return group;
+  }
+
+  function buildWeatherVolume(type) {
+    switch (type) {
+      case 'sunny': {
+        const group = new THREE.Group();
+        const sun = buildSunVolume();
+        group.add(sun);
+        group.userData.sun = sun;
+        return group;
+      }
+      case 'rain': return buildRainVolume(false);
+      case 'storm': return buildRainVolume(true);
+      case 'snow': return buildSnowVolume();
+      case 'fog': return buildFogVolume();
+      case 'cloudy':
+      default: return buildCloudyVolume();
+    }
+  }
+
+  function buildVisual(type) {
+    if (weatherVisual) {
+      group.remove(weatherVisual);
+      weatherVisual.traverse(obj => {
+        if (obj.userData?.dispose) {
+          try { obj.userData.dispose(); } catch(e) {}
+        }
+      });
+      disposeObject3D(weatherVisual);
+    }
+    weatherVisual = buildWeatherVolume(type);
+    weatherVisual.position.set(0, 0.22, 0);
+
+    currentType = type;
+    fitWeatherVisual(weatherVisual);
+    group.add(weatherVisual);
+  }
+
+  buildVisual('cloudy');
+  updateWeatherText('VANCOUVER', '--°C - --°C');
+  group.add(locationDisplay.group, tempDisplay.group);
+  refreshWeatherDisplay();
+  refreshTimer = setInterval(() => refreshWeatherDisplay(true), 10 * 60 * 1000);
+
+  group.tick = t => {
+    if (!weatherVisual) return;
+    if (weatherVisual.userData.sun) {
+      weatherVisual.userData.sun.rotation.y += 0.01;
+      weatherVisual.userData.sun.rotation.x = Math.sin(t * 0.5) * 0.2;
+      if (weatherVisual.userData.sun.userData.core) {
+        weatherVisual.userData.sun.userData.core.material.opacity = 0.14 + Math.sin(t * 1.4) * 0.05;
+      }
+      if (weatherVisual.userData.sun.userData.rings) {
+        weatherVisual.userData.sun.userData.rings.forEach((ring, i) => {
+          ring.rotation.z += 0.006 + i * 0.0015;
+        });
+      }
+      if (weatherVisual.userData.sun.userData.rayGroup) {
+        weatherVisual.userData.sun.userData.rayGroup.rotation.z -= 0.004;
+      }
+    }
+    if (weatherVisual.userData.clouds) {
+      weatherVisual.userData.clouds.forEach((cloud, i) => {
+        const phase = cloud.userData.phase || i;
+        cloud.position.y = cloud.userData.baseY + Math.sin(t * 0.34 + phase) * 0.08;
+        cloud.position.x = cloud.userData.baseX + Math.sin(t * 0.22 + phase * 1.8) * 0.05;
+        if (cloud.userData.fields) {
+          cloud.userData.fields.forEach((field, j) => {
+            if (field.tick) field.tick(t + i * 0.4 + j * 0.18);
+            field.position.copy(field.userData.basePosition);
+            field.position.y += Math.sin(t * 0.56 + field.userData.phase) * (field.userData.driftAmp || 0.05);
+            field.position.x += Math.sin(t * 0.34 + field.userData.phase * 1.2) * ((field.userData.driftAmp || 0.05) * 0.8);
+            field.position.z = field.userData.basePosition.z + Math.sin(t * 0.42 + field.userData.phase * 1.4) * 0.03;
+            field.rotation.z = field.userData.baseRotZ + Math.sin(t * 0.3 + field.userData.phase) * 0.08;
+            const pulse = 1
+              + Math.sin(t * 0.92 + field.userData.phase) * 0.075
+              + Math.sin(t * 2.2 + field.userData.phase * 1.3) * 0.028;
+            field.scale.copy(field.userData.baseScale).multiplyScalar(pulse);
+            const particleMesh = field.children[0];
+            if (particleMesh?.material) {
+              particleMesh.material.opacity = 0.42
+                + Math.sin(t * 1.0 + field.userData.phase) * 0.12
+                + Math.sin(t * 2.4 + field.userData.phase * 1.2) * 0.04;
+            }
+          });
+        }
+      });
+    }
+    if (weatherVisual.userData.drops) {
+      weatherVisual.userData.drops.forEach((drop, i) => {
+        drop.position.y -= drop.userData.speed * 0.022;
+        if (drop.position.y < -1.5) drop.position.y = drop.userData.startY + 0.68;
+      });
+    }
+    if (weatherVisual.userData.flakes) {
+      weatherVisual.userData.flakes.forEach((flake, i) => {
+        flake.position.y -= flake.userData.speed * 0.012;
+        flake.position.x += Math.sin(t * 0.9 + flake.userData.drift) * 0.004;
+        flake.rotation.x += 0.01;
+        flake.rotation.z += 0.014;
+        if (flake.position.y < -1.5) flake.position.y = flake.userData.startY + 0.56;
+      });
+    }
+    if (weatherVisual.userData.fogBands) {
+      weatherVisual.userData.fogBands.forEach((band, i) => {
+        band.position.x = Math.sin(t * (0.18 + i * 0.05) + i) * 0.12;
+        band.material.opacity = 0.12 + Math.sin(t * 0.8 + i) * 0.06;
+      });
+    }
+    if (weatherVisual.userData.bolt) {
+      weatherVisual.userData.bolt.material.opacity = 0.24 + Math.max(0, Math.sin(t * 3.6)) * 0.28;
+    }
+    weatherVisual.position.y = 0.22 + Math.sin(t * 0.3) * 0.04;
+    group.rotation.y = Math.sin(t * 0.18) * 0.08;
+  };
+
+  group.dispose = () => {
+    if (refreshTimer) clearInterval(refreshTimer);
+    locationDisplay.dispose();
+    tempDisplay.dispose();
+    disposeObject3D(group);
+  };
+
+  return group;
+}
+
+// ── PRESET SHAPE LIBRARY ──
+// 标签匹配优先，命中直接渲染（0 token）
+const PRESET_SHAPES = {
+  sphere: {
+    tags: ['sphere','ball','orb','round','globe','球','圆球','球体','粒子球','圆形'],
+    build() {
+      const g = new THREE.Group();
+      const m1 = new THREE.Mesh(new THREE.SphereGeometry(0.9,24,24), holoMat.clone());
+      const m2 = new THREE.Mesh(new THREE.SphereGeometry(1.2,12,12), glowMat.clone());
+      g.add(m1, m2);
+      g.tick = () => { m1.rotation.y += 0.006; m2.rotation.y -= 0.003; };
+      return g;
+    }
+  },
+  torus: {
+    tags: ['torus','ring','donut','hoop','环','圆环','环形','甜甜圈','圈'],
+    build() {
+      const g = new THREE.Group();
+      const m1 = new THREE.Mesh(new THREE.TorusGeometry(0.8,0.3,16,60), holoMat.clone());
+      const m2 = new THREE.Mesh(new THREE.TorusGeometry(1.1,0.05,8,60), glowMat.clone());
+      g.add(m1, m2);
+      g.tick = () => { m1.rotation.y += 0.006; m1.rotation.x += 0.002; };
+      return g;
+    }
+  },
+  cube: {
+    tags: ['cube','box','square','方块','立方体','正方体','方形','箱'],
+    build() {
+      const g = new THREE.Group();
+      const m1 = new THREE.Mesh(new THREE.BoxGeometry(1.2,1.2,1.2), holoMat.clone());
+      const m2 = new THREE.Mesh(new THREE.BoxGeometry(1.6,1.6,1.6), glowMat.clone());
+      g.add(m1, m2);
+      g.tick = () => { m1.rotation.y += 0.006; m1.rotation.x += 0.004; };
+      return g;
+    }
+  },
+  crystal: {
+    tags: ['crystal','gem','diamond','octahedron','水晶','宝石','钻石','晶体','八面'],
+    build() {
+      const g = new THREE.Group();
+      const m1 = new THREE.Mesh(new THREE.OctahedronGeometry(1,0), holoMat.clone());
+      const m2 = new THREE.Mesh(new THREE.OctahedronGeometry(1.4,0), glowMat.clone());
+      g.add(m1, m2);
+      g.tick = () => { m1.rotation.y += 0.006; m1.rotation.z += 0.003; };
+      return g;
+    }
+  },
+  dna: {
+    tags: ['dna','helix','spiral','双螺旋','螺旋','基因','脱氧核糖','dna螺旋'],
+    build() {
+      const g = new THREE.Group();
+      for (let i = 0; i < 40; i++) {
+        const a = (i/40)*Math.PI*4, r = 0.6, y = i*0.1-2;
+        const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.05,8,8),
+          new THREE.MeshBasicMaterial({color:0xe8e8e8}));
+        s1.position.set(Math.cos(a)*r, y, Math.sin(a)*r);
+        const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.05,8,8),
+          new THREE.MeshBasicMaterial({color:0x555555}));
+        s2.position.set(Math.cos(a+Math.PI)*r, y, Math.sin(a+Math.PI)*r);
+        g.add(s1, s2);
+        if (i%4===0) g.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([s1.position.clone(),s2.position.clone()]),
+          new THREE.LineBasicMaterial({color:0xe8e8e8,transparent:true,opacity:0.3})
+        ));
+      }
+      g.tick = () => { g.rotation.y += 0.005; };
+      return g;
+    }
+  },
+  wave: {
+    tags: ['wave','sound','sine','audio','波形','波浪','音波','声波','正弦','波'],
+    build() {
+      const g = new THREE.Group();
+      const count = 800;
+      const pos = new Float32Array(count*3);
+      for (let i=0;i<count;i++) pos[i*3]=(i/count)*4-2;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+      const wave = new THREE.Points(geo, new THREE.PointsMaterial({color:0xe8e8e8,size:0.02}));
+      g.add(wave);
+      g.tick = t => {
+        const p = wave.geometry.attributes.position;
+        for (let i=0;i<p.count;i++) {
+          const x=p.getX(i);
+          p.setY(i, Math.sin(x*3+t*4)*0.4+Math.sin(x*7+t*2)*0.15);
+        }
+        p.needsUpdate = true;
+      };
+      return g;
+    }
+  },
+
+  sakura: {
+    tags: ['sakura','cherry','blossom','花','樱花','樱','cherry blossom','桃花','春天','春','粉色','浪漫'],
+    build() {
+      const group = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.12, 1.2, 6, 1, true), makeWireMat(0x707070, 0.36));
+      trunk.position.y = -0.46;
+
+      const branchLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.05, 0.78, 5, 1, true), makeWireMat(0x707070, 0.28));
+      branchLeft.position.set(-0.24, -0.02, 0);
+      branchLeft.rotation.z = 1.0;
+      const branchRight = branchLeft.clone();
+      branchRight.position.x = 0.24;
+      branchRight.rotation.z = -1.0;
+
+      const canopy = new THREE.Group();
+      const bloomSpokes = [];
+      for (let i = 0; i < 6; i++) {
+        const petal = new THREE.Mesh(
+          new THREE.TorusGeometry(0.22, 0.055, 8, 30),
+          makeWireMat(i % 2 ? 0xf2c9db : 0xffffff, i % 2 ? 0.55 : 0.26)
+        );
+        const a = i / 6 * Math.PI * 2;
+        petal.position.set(Math.cos(a) * 0.26, 0.58 + Math.sin(a) * 0.2, Math.sin(a * 2) * 0.08);
+        petal.scale.set(0.9, 1.25, 0.9);
+        petal.rotation.z = a;
+        canopy.add(petal);
+        bloomSpokes.push(petal);
+      }
+
+      const centerBloom = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 18), makeSolidMat(0xffffff, 0.1));
+      centerBloom.position.y = 0.58;
+      const centerOutline = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), makeWireMat(0xf2c9db, 0.42));
+      centerOutline.position.y = 0.58;
+
+      const petalOrbit = new THREE.Group();
+      for (let i = 0; i < 5; i++) {
+        const petal = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.03), makeWireMat(i % 2 ? 0xffffff : 0xf2c9db, 0.34));
+        petal.position.set(-0.26 + i * 0.12, 0.1 - i * 0.14, i % 2 ? 0.12 : -0.12);
+        petal.rotation.z = 0.45;
+        petalOrbit.add(petal);
+      }
+
+      const baseEcho = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.022, 8, 44), makeWireMat(0x2f2f2f, 0.14));
+      baseEcho.position.y = -1.0;
+      baseEcho.rotation.x = Math.PI / 2;
+
+      group.add(trunk, branchLeft, branchRight, canopy, centerBloom, centerOutline, petalOrbit, baseEcho);
+      group.tick = t => {
+        canopy.rotation.z = Math.sin(t * 0.45) * 0.08;
+        centerOutline.rotation.y += 0.006;
+        centerOutline.rotation.x = Math.sin(t * 0.7) * 0.08;
+        centerBloom.scale.setScalar(1 + Math.sin(t * 1.4) * 0.04);
+        bloomSpokes.forEach((bloom, i) => {
+          bloom.rotation.x = Math.sin(t * 0.8 + i) * 0.14;
+          bloom.rotation.y = Math.cos(t * 0.9 + i) * 0.16;
+        });
+        petalOrbit.children.forEach((petal, i) => {
+          petal.position.y = 0.08 - ((t * 0.18 + i * 0.16) % 0.95);
+          petal.position.x = -0.26 + i * 0.12 + Math.sin(t * 0.9 + i) * 0.06;
+          petal.rotation.z = 0.45 + t * 0.7 + i * 0.2;
+        });
+      };
+      return group;
+    }
+  },
+  fire: {
+    tags: ['fire','flame','blaze','plasma','cold fire','火','火焰','烈火','燃烧','篝火','炎','热情','激情','等离子'],
+    build() {
+      const group = new THREE.Group();
+      const emberCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), makeSolidMat(0xff4b2f, 0.24));
+      emberCore.position.y = -0.66;
+
+      const flameShellA = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 18), makeWireMat(0xffd27a, 0.72));
+      flameShellA.position.y = -0.1;
+      flameShellA.scale.set(0.74, 1.9, 0.74);
+
+      const flameShellB = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 16), makeWireMat(0xff7a36, 0.5));
+      flameShellB.position.set(0.08, 0.1, 0);
+      flameShellB.scale.set(0.58, 1.35, 0.58);
+
+      const flameTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), makeWireMat(0xffffff, 0.28));
+      flameTip.position.set(-0.03, 0.78, 0);
+      flameTip.scale.set(0.55, 1.8, 0.55);
+
+      const wakeA = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.026, 8, 36), makeWireMat(0xffa34e, 0.46));
+      wakeA.position.set(0.0, -0.06, 0);
+      wakeA.rotation.y = Math.PI / 2;
+      wakeA.scale.set(0.7, 1.65, 0.7);
+
+      const wakeB = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.022, 8, 28), makeWireMat(0xffffff, 0.18));
+      wakeB.position.set(0.05, 0.42, 0);
+      wakeB.rotation.x = Math.PI / 2;
+      wakeB.scale.set(0.58, 1.05, 0.58);
+
+      const baseEcho = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.028, 8, 44), makeWireMat(0x2c2c2c, 0.16));
+      baseEcho.position.y = -0.72;
+      baseEcho.rotation.x = Math.PI / 2;
+
+      group.add(emberCore, flameShellA, flameShellB, flameTip, wakeA, wakeB, baseEcho);
+      group.tick = t => {
+        const sway = Math.sin(t * 1.6) * 0.14 + Math.sin(t * 4.8 + 0.3) * 0.05;
+        flameShellA.rotation.z = sway;
+        flameShellB.rotation.z = sway * 1.2;
+        flameTip.rotation.z = sway * 0.85;
+        flameShellA.scale.set(0.74 + Math.sin(t * 3.2) * 0.05, 1.86 + Math.sin(t * 2.7) * 0.22, 0.74 + Math.cos(t * 3.6) * 0.04);
+        flameShellB.position.x = 0.08 + Math.sin(t * 2.6) * 0.08;
+        flameShellB.position.y = 0.12 + Math.sin(t * 2.0 + 0.4) * 0.08;
+        flameShellB.scale.set(0.56 + Math.sin(t * 4.2) * 0.04, 1.3 + Math.sin(t * 3.4 + 0.4) * 0.18, 0.56);
+        flameTip.position.y = 0.74 + Math.sin(t * 2.4) * 0.12;
+        emberCore.rotation.y += 0.024;
+        emberCore.scale.setScalar(1 + Math.sin(t * 5.2) * 0.1);
+        wakeA.rotation.z = t * 1.05;
+        wakeB.rotation.y = t * 1.2;
+        wakeB.position.x = 0.02 + Math.cos(t * 2.1) * 0.08;
+        baseEcho.material.opacity = 0.12 + Math.sin(t * 2.5) * 0.05;
+      };
+      return group;
+    }
+  },
+  earth: {
+    tags: ['earth','globe','planet','world','地球','星球','地球仪','蓝色星球','行星','地','全球'],
+    build() {
+      const group = new THREE.Group();
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.9, 24, 24), holoMat.clone());
+      globe.rotation.z = 0.41;
+
+      const cloudShell = new THREE.Mesh(new THREE.SphereGeometry(1.08, 18, 18), glowMat.clone());
+      cloudShell.rotation.z = 0.41;
+
+      const equator = new THREE.Mesh(new THREE.TorusGeometry(0.94, 0.03, 8, 56), holoMat.clone());
+      equator.rotation.x = Math.PI / 2;
+
+      const orbitA = new THREE.Mesh(
+        new THREE.TorusGeometry(1.28, 0.02, 8, 64),
+        new THREE.MeshBasicMaterial({ color: 0x444444, wireframe: true, transparent: true, opacity: 0.22 })
+      );
+      orbitA.rotation.x = Math.PI / 2.4;
+
+      const orbitB = orbitA.clone();
+      orbitB.rotation.y = Math.PI / 2;
+      orbitB.rotation.z = 0.55;
+
+      group.add(globe, cloudShell, equator, orbitA, orbitB);
+      group.tick = t => {
+        globe.rotation.y += 0.0045;
+        cloudShell.rotation.y -= 0.0022;
+        cloudShell.rotation.x = Math.sin(t * 0.65) * 0.12;
+        equator.rotation.z = t * 0.14;
+        const s = 1 + Math.sin(t * 1.1) * 0.02;
+        group.scale.setScalar(s);
+        orbitA.rotation.z = t * 0.16;
+        orbitB.rotation.x = Math.PI / 2.4 + Math.sin(t * 0.5 + 0.6) * 0.14;
+      };
+      return group;
+    }
+  },
+  clock: {
+    tags: ['clock','time','watch','hour','minute','时钟','时间','钟','几点','当前时间','现在时间','温哥华时间','现在几点'],
+    build() {
+      const group = new THREE.Group();
+      const timeCore = createHoloTextPlane({ width: 2100, height: 560, scaleX: 3.34, scaleY: 0.92, cross: false });
+      const dateDisplay = createHoloTextPlane({ width: 1320, height: 360, scaleX: 1.96, scaleY: 0.52, cross: false });
+
+      timeCore.group.position.set(0, 0.02, 0.02);
+      dateDisplay.group.position.set(1.18, -1.04, 0.02);
+
+      group.add(timeCore.group, dateDisplay.group);
+
+      function updateClock() {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Vancouver',
+          year:'numeric', month:'2-digit', day:'2-digit',
+          hour:'2-digit', minute:'2-digit', second:'2-digit', hour12: false,
+        }).formatToParts(new Date());
+        const lk = {};
+        parts.forEach(p => { lk[p.type] = p.value; });
+        const dateText = `${lk.year}-${lk.month}-${lk.day}`;
+        const timeText = `${lk.hour}:${lk.minute}:${lk.second}`;
+        const colonVis = parseInt(lk.second, 10) % 2 === 0;
+        const displayText = colonVis ? timeText : `${lk.hour} ${lk.minute} ${lk.second}`;
+
+        function drawTime(ctx, width, height, isEcho = false) {
+          ctx.clearRect(0, 0, width, height);
+          const grad = ctx.createLinearGradient(0, 0, width, 0);
+          grad.addColorStop(0, isEcho ? 'rgba(143,239,255,0.32)' : '#bfefff');
+          grad.addColorStop(0.5, isEcho ? 'rgba(246,254,255,0.48)' : '#f6feff');
+          grad.addColorStop(1, isEcho ? 'rgba(143,239,255,0.32)' : '#bfefff');
+          ctx.fillStyle = grad;
+          ctx.font = 'bold 334px "Orbitron", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = isEcho ? 'rgba(143,239,255,0.18)' : 'rgba(143,239,255,0.42)';
+          ctx.shadowBlur = isEcho ? 12 : 22;
+          ctx.fillText(displayText, width / 2, height / 2 + 4);
+        }
+
+        function drawDate(ctx, width, height) {
+          ctx.clearRect(0, 0, width, height);
+          ctx.fillStyle = '#d9f7ff';
+          ctx.font = '118px "Orbitron", monospace';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(143,239,255,0.45)';
+          ctx.shadowBlur = 12;
+          ctx.fillText(dateText, width - 16, height / 2);
+        }
+
+        timeCore.update((ctx, width, height) => drawTime(ctx, width, height, false));
+        dateDisplay.update(drawDate);
+      }
+
+      updateClock();
+      const timer = setInterval(updateClock, 1000);
+
+      group.tick = t => {
+        group.rotation.y = t * 0.42;
+        group.rotation.x = Math.sin(t * 0.35) * 0.08;
+        timeCore.group.position.y = 0.02 + Math.sin(t * 0.8) * 0.04;
+      };
+      group.dispose = () => {
+        clearInterval(timer);
+        timeCore.dispose();
+        dateDisplay.dispose();
+      };
+      return group;
+    }
+  },
+  arrow: {
+    tags: ['arrow','bow','archery','弓箭','弓','箭','射箭','弓和箭','猎手'],
+    build() {
+      const group = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.7, 6, 1, true), holoMat.clone());
+      shaft.rotation.z = Math.PI / 2;
+      shaft.position.x = 0.08;
+
+      const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), glowMat.clone());
+      head.position.x = 1.02;
+
+      const tailRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 8, 40), holoMat.clone());
+      tailRing.position.x = -0.72;
+      tailRing.rotation.y = Math.PI / 2;
+
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.035, 8, 72, Math.PI), glowMat.clone());
+      bow.position.x = -0.36;
+      bow.rotation.z = Math.PI / 2;
+
+      const string = new THREE.Mesh(
+        new THREE.BoxGeometry(0.02, 1.42, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0xe8e8e8, wireframe: true, transparent: true, opacity: 0.35 })
+      );
+      string.position.x = -0.36;
+
+      const trailA = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.02, 8, 48), glowMat.clone());
+      trailA.position.x = 0.12;
+      trailA.scale.set(1.6, 0.4, 0.4);
+
+      const trailB = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.018, 8, 40), holoMat.clone());
+      trailB.position.x = -0.18;
+      trailB.scale.set(1.2, 0.28, 0.28);
+      trailB.rotation.y = Math.PI / 2;
+
+      group.add(bow, string, shaft, head, tailRing, trailA, trailB);
+      group.tick = t => {
+        group.rotation.y = Math.sin(t * 0.4) * 0.24;
+        head.rotation.x += 0.02;
+        head.rotation.z += 0.014;
+        bow.scale.x = 1 + Math.sin(t * 1.8) * 0.02;
+        trailA.rotation.z = t * 1.1;
+        trailB.rotation.x = t * 1.4;
+        tailRing.scale.setScalar(1 + Math.sin(t * 2.6 + 0.4) * 0.1);
+      };
+      return group;
+    }
+  },
+  house: {
+    tags: ['house','home','cabin','cottage','小房子','房子','家','屋子','小屋','温馨','回家'],
+    build() {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.72, 0.92), makeWireMat(HOLO_THEME.edge, 0.48));
+      body.position.y = -0.12;
+
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.82, 0.52, 4, 1, true), makeWireMat(HOLO_THEME.neutral, 0.5));
+      roof.position.y = 0.52;
+      roof.rotation.y = Math.PI / 4;
+
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.14), makeWireMat(HOLO_THEME.neutral, 0.34));
+      chimney.position.set(0.26, 0.72, 0.1);
+
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.36, 0.06), makeWireMat(HOLO_THEME.warmA, 0.32));
+      door.position.set(0, -0.24, 0.49);
+
+      const doorGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.3), makeSolidMat(HOLO_THEME.warmA, 0.12));
+      doorGlow.position.set(0, -0.24, 0.53);
+
+      const windowL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.04), makeWireMat(HOLO_THEME.cyan, 0.54));
+      windowL.position.set(-0.28, 0.02, 0.49);
+      const windowR = windowL.clone();
+      windowR.position.x = 0.28;
+
+      const sill = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.026, 8, 52), makeWireMat(0x38414a, 0.18));
+      sill.position.y = -0.58;
+      sill.rotation.x = Math.PI / 2;
+
+      const smokeA = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.015, 8, 28), makeWireMat(HOLO_THEME.edge, 0.26));
+      smokeA.position.set(0.24, 0.96, 0.06);
+      smokeA.rotation.y = Math.PI / 2;
+      const smokeB = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.012, 8, 24), makeWireMat(HOLO_THEME.neutral, 0.18));
+      smokeB.position.set(0.31, 1.18, 0.02);
+      smokeB.rotation.x = Math.PI / 2;
+
+      group.add(body, roof, chimney, door, doorGlow, windowL, windowR, sill, smokeA, smokeB);
+      group.tick = t => {
+        group.rotation.y = Math.sin(t * 0.25) * 0.28;
+        roof.rotation.y = Math.PI / 4 + Math.sin(t * 0.5) * 0.05;
+        doorGlow.material.opacity = 0.08 + Math.sin(t * 1.6) * 0.04;
+        windowL.material.opacity = 0.42 + Math.sin(t * 1.2) * 0.08;
+        windowR.material.opacity = 0.42 + Math.sin(t * 1.2 + 0.7) * 0.08;
+        smokeA.position.y = 0.96 + Math.sin(t * 1.05) * 0.08;
+        smokeA.position.x = 0.24 + Math.sin(t * 0.7) * 0.05;
+        smokeA.scale.setScalar(1 + Math.sin(t * 1.5) * 0.14);
+        smokeB.position.y = 1.16 + Math.sin(t * 0.9 + 0.5) * 0.12;
+        smokeB.position.x = 0.31 + Math.cos(t * 0.8) * 0.05;
+        smokeB.scale.setScalar(1 + Math.sin(t * 1.1 + 0.2) * 0.12);
+      };
+      return group;
+    }
+  },
+  weather: {
+    tags: ['weather','forecast','rain','sunny','snow','天气','温度','气温','下雨','下雪','晴天','多云','温哥华天气'],
+    build() {
+      return createWeatherSkyHologram();
+    }
+  },
+  moon: {
+    tags: ['moon','lunar','月亮','月球','月光','moonlight'],
+    build() {
+      const group = new THREE.Group();
+      group.userData.isMoonOverlay = true;
+      return group;
+    }
+  },
+  solar: {
+    tags: ['solar','solar system','planet','orbit','太阳系','行星','轨道','宇宙','cosmos','星系','银河','universe'],
+    build() {
+      const group = new THREE.Group();
+      const solarDisplayScale = MODE === 'display' ? 1.035 : 1;
+      const sun = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), holoMat.clone());
+      const sunHalo = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.025, 8, 40), glowMat.clone());
+      sunHalo.rotation.x = Math.PI / 2;
+
+      const orbits = [
+        { r: 0.42, tilt: 0.18, speed: 1.3, size: 0.06 },
+        { r: 0.68, tilt: -0.08, speed: 0.95, size: 0.075 },
+        { r: 0.98, tilt: 0.12, speed: 0.62, size: 0.09 },
+        { r: 1.32, tilt: -0.22, speed: 0.35, size: 0.11 }
+      ];
+
+      const orbitMeshes = [];
+      const planetPivots = [];
+      orbits.forEach((cfg, i) => {
+        const orbit = new THREE.Mesh(
+          new THREE.TorusGeometry(cfg.r, 0.012, 8, 72),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x555555 : 0x333333, wireframe: true, transparent: true, opacity: 0.22 })
+        );
+        orbit.rotation.x = Math.PI / 2 + cfg.tilt;
+        group.add(orbit);
+        orbitMeshes.push(orbit);
+
+        const pivot = new THREE.Group();
+        const planet = new THREE.Mesh(
+          i === 3 ? new THREE.TorusGeometry(cfg.size, 0.018, 8, 24) : new THREE.OctahedronGeometry(cfg.size, 0),
+          i % 2 === 0 ? holoMat.clone() : glowMat.clone()
+        );
+        planet.position.x = cfg.r;
+        if (i === 3) planet.rotation.x = Math.PI / 2;
+        pivot.add(planet);
+        group.add(pivot);
+        planetPivots.push({ pivot, planet, cfg });
+      });
+
+      group.add(sun, sunHalo);
+      group.scale.multiplyScalar(solarDisplayScale);
+      group.tick = t => {
+        sun.rotation.y += 0.018;
+        sun.rotation.x += 0.01;
+        sunHalo.rotation.z = t * 0.9;
+        sunHalo.scale.setScalar(1 + Math.sin(t * 2.4) * 0.06);
+        orbitMeshes.forEach((orbit, i) => {
+          orbit.rotation.z = t * orbits[i].speed * 0.12;
+        });
+        planetPivots.forEach(({ pivot, planet, cfg }, i) => {
+          pivot.rotation.y = t * cfg.speed;
+          planet.rotation.y += 0.01 + i * 0.002;
+          if (planet.geometry.type === 'TorusGeometry') {
+            planet.rotation.z += 0.02;
+          }
+        });
+      };
+      return group;
+    }
+  },
+
+};
+
+// ── PRESET URL 直链：?preset=sakura 等，放在 PRESET_SHAPES 定义之后 ──
+function getPresetKey(name) {
+  if (!name) return null;
+  return Object.keys(PRESET_SHAPES).find(k => k.toLowerCase() === name.toLowerCase()) || null;
+}
+
+const DEMO_PRESET_ROTATION = ['torus', 'crystal', 'solar', 'fire', 'sakura', 'dna', 'arrow', 'house'];
+
+function pickDemoPreset(text) {
+  const lower = text.toLowerCase();
+  const hasEnglish = /[a-z]/.test(lower);
+  if (!hasEnglish) return null;
+
+  const vagueDemoPhrases = [
+    'something cool',
+    'something awesome',
+    'something beautiful',
+    'something nice',
+    'something pretty',
+    'something interesting',
+    'something futuristic',
+    'something holographic',
+    'show me something',
+    'show me a cool',
+    'give me something',
+    'surprise me',
+    'make it cool',
+    'cool thing',
+    'cool stuff',
+    'awesome thing',
+    'pretty thing',
+    'beautiful thing',
+    'futuristic thing',
+  ];
+
+  const matched = vagueDemoPhrases.some(phrase => lower.includes(phrase));
+  if (!matched) return null;
+
+  const idx = Math.abs([...lower].reduce((sum, ch) => sum + ch.charCodeAt(0), 0)) % DEMO_PRESET_ROTATION.length;
+  return DEMO_PRESET_ROTATION[idx];
+}
+
+function applyPresetByKey(key) {
+  if (!key || !PRESET_SHAPES[key]) return false;
+  clearScene();
+  hideMoonOverlay();
+  customGroup = PRESET_SHAPES[key].build();
+  if (key === 'moon') {
+    showMoonOverlay();
+  } else {
+    scene.add(customGroup);
+  }
+  setState('result');
+  document.getElementById('shape-label').textContent = key.toUpperCase();
+  document.getElementById('transcript').textContent = key;
+  return true;
+}
+
+(function applyUrlPreset() {
+  const key = getPresetKey(INITIAL_PRESET);
+  if (!key) return;
+  applyPresetByKey(key);
+})();
+
+function findPreset(text) {
+  const lower = text.toLowerCase().replace(/[\s，。！？、]/g, '');
+  const isCJK = c => c && /[\u4e00-\u9fff]/.test(c);
+  const demoPreset = pickDemoPreset(text);
+  if (demoPreset) return demoPreset;
+
+  for (const [name, preset] of Object.entries(PRESET_SHAPES)) {
+    const matched = preset.tags.some(tag => {
+      const t = tag.replace(/\s/g, '');
+      const idx = lower.indexOf(t);
+      if (idx === -1) return false;
+      // 单字中文标签：前后不能紧跟其他汉字，防止"球"误匹配"地球"
+      if ([...t].length === 1 && isCJK(t)) {
+        const before = lower[idx - 1] || '';
+        const after  = lower[idx + t.length] || '';
+        return !isCJK(before) && !isCJK(after);
+      }
+      return true;
+    });
+    if (matched) return name;
+  }
+  return null;
+}
+
+// ── CLAUDE API — 动态代码生成 ──
+const CODE_PROMPT_PREFIX = `You are a 3D particle-art code generator for a holographic display. Your code runs as:
+  new Function('THREE', yourCode)(THREE)
+The result MUST be a THREE.Group with: group.tick = t => { /* t = elapsed seconds, called at 60fps */ }
+
+━━━ HARD CONSTRAINTS (breaking any of these causes a black screen) ━━━
+• depthWrite:false on EVERY PointsMaterial — without this it renders as a solid opaque blob
+• No import, no require, no fetch, no textures, no external resources of any kind
+• ONLY THREE.Points geometry — no Mesh, no LineSegments, no Sprite
+• Raw JavaScript only — no markdown code fences, no backticks, no comments
+• Final line must be: return group;
+
+━━━ SCALE & DENSITY ━━━
+• Scene radius: 1.5 units = full canvas. Camera is fixed, your group sits at origin.
+• Compose visually large: target ~85–90% of the safe hologram area before any final scaling
+• Particle counts: core layer 900–1100, corona layer 500–700, atmosphere layer 150–250
+• Particle sizes: core 0.012, corona 0.006, atmosphere 0.003
+• Core shape at radius ~1.0–1.2. Corona = core × 1.15 + noise ±0.12. Atmosphere scattered r=1.7–2.2.
+
+━━━ CINEMATIC ANIMATION (tick function) ━━━
+Go beyond simple rotation. Layer these techniques:
+• Multi-axis rotation: each sub-group on a different axis (x, y, or z) at different speeds
+• Phase-offset breathing: matA/B/C opacity oscillate with different frequencies AND phases
+  e.g. matA.opacity = 0.82 + 0.15*Math.sin(t*1.4); matB.opacity = 0.35 + 0.12*Math.sin(t*1.1+2.1);
+• Scale pulse on core: ptsA.scale.setScalar(1 + 0.04*Math.sin(t*0.8) + 0.02*Math.sin(t*2.3))
+• Counter-rotation: ptsB rotates opposite axis to ptsA for depth illusion
+• If the concept has energy/tension: use faster oscillation (t*3–t*8) with small amplitude
+
+━━━ COLOR PALETTES (pick by concept, or blend if ambiguous) ━━━
+Fire / energy / passion:  core 0xff5500, corona 0xff2200, atmo 0x661100
+Ice / crystal / clarity:  core 0xddf4ff, corona 0x66bbff, atmo 0x1155aa
+Life / nature / growth:   core 0xaaffbb, corona 0x33cc55, atmo 0x0a3318
+Cosmos / void / mystery:  core 0xeeddff, corona 0x9933ff, atmo 0x220044
+Gold / luxury / power:    core 0xffee88, corona 0xffaa00, atmo 0x442200
+Ocean / calm / depth:     core 0xaaeeff, corona 0x2299cc, atmo 0x003344
+Default (no color given):  core 0xe8e8e8, corona 0xaaaaaa, atmo 0x444444
+
+━━━ GEOMETRY TOOLKIT — choose what fits the concept ━━━
+Sphere surface:
+  phi=Math.acos(2*Math.random()-1); th=Math.random()*TAU;
+  x=R*Math.sin(phi)*Math.cos(th); y=R*Math.cos(phi); z=R*Math.sin(phi)*Math.sin(th);
+
+Torus(R,r):
+  phi=Math.random()*TAU; th=Math.random()*TAU;
+  x=(R+r*Math.cos(phi))*Math.cos(th); y=r*Math.sin(phi); z=(R+r*Math.cos(phi))*Math.sin(th);
+
+Trefoil knot (great for "flow", "infinity", "loop"):
+  t=i/N*TAU; x=(Math.sin(t)+2*Math.sin(2*t))*0.4; y=(Math.cos(t)-2*Math.cos(2*t))*0.4; z=-Math.sin(3*t)*0.4;
+  scatter ±0.04 per axis
+
+DNA double helix (great for "life", "code", "evolution"):
+  strandA: angle=i/N*6*TAU; x=0.5*Math.cos(angle); z=0.5*Math.sin(angle); y=(i/N-0.5)*2.0;
+  strandB: same but angle+π; rung particles connecting strands every ~10 steps
+
+Lissajous (great for "harmony", "wave", "resonance"):
+  t=i/N*TAU*2; x=Math.sin(3*t+Math.PI/4); y=Math.sin(2*t); z=Math.cos(5*t)*0.6; scale to R
+
+Galaxy spiral arms (great for "cosmos", "expand", "universe"):
+  arm=i%2; ri=Math.sqrt(Math.random())*1.2;
+  angle=arm*Math.PI+ri*2.5*TAU+Math.random()*0.3;
+  x=ri*Math.cos(angle); z=ri*Math.sin(angle); y=(Math.random()-0.5)*0.25;
+
+Diamond/icosahedron lattice (great for "crystal", "structure", "tech"):
+  project grid points i,j,k onto sphere surface, add ±0.05 jitter
+
+Möbius band (great for "paradox", "infinity", "twist"):
+  t=i/N*TAU; s=(Math.random()-0.5)*0.4;
+  x=(0.9+s*Math.cos(t/2))*Math.cos(t); y=(0.9+s*Math.cos(t/2))*Math.sin(t); z=s*Math.sin(t/2);
+
+Lorenz attractor (great for "chaos", "butterfly", "strange"):
+  integrate σ=10,ρ=28,β=8/3 for N steps from (1,1,1), normalize cloud to radius 1.2
+
+━━━ OUTPUT STRUCTURE ━━━
+const group = new THREE.Group();
+const TAU = Math.PI * 2;
+// ... build geometry, materials, THREE.Points objects ...
+group.add(ptsA, ptsB, ptsC);
+group.tick = t => {
+  // rich multi-layer animation
+};
+return group;
+
+User request: `;
+
+async function rewriteSTT(raw) {
+  try {
+    const res = await fetch('/api/claude', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 80,
+        prompt: `You correct voice-to-text input for a 3D hologram visualization app. Fix typos, clean up garbled speech, keep the user's intent. IMPORTANT: reply in the SAME language as the input — do NOT translate. Output only the corrected text, no explanation, no quotes.\n\nInput: ${raw}\nCorrected:`
+      })
+    });
+    if (!res.ok) return raw;
+    const data = await res.json();
+    return data.text?.trim() || raw;
+  } catch {
+    return raw;
+  }
+}
+
+let claudeAbort = null; // 取消上一次未完成的 Sonnet 请求
+
+async function askClaude(text) {
+  // 取消上一次正在进行的生成请求
+  if (claudeAbort) { claudeAbort.abort(); claudeAbort = null; }
+  const abortCtrl = new AbortController();
+  claudeAbort = abortCtrl;
+
+  setState('thinking');
+  buildIdleParticles(); // 处理期间显示跳动粒子球，清除上一个图形
+  document.getElementById('shape-label').textContent = '...';
+
+  document.getElementById('transcript').textContent = text;
+
+  // ① 标签匹配预置图形库（0 token，即时渲染）
+  const preset = findPreset(text);
+  if (preset) {
+    clearScene();
+    hideMoonOverlay();
+    customGroup = PRESET_SHAPES[preset].build();
+    if (preset === 'moon') {
+      showMoonOverlay();
+    } else {
+      scene.add(customGroup);
+    }
+    setState('result');
+    document.getElementById('shape-label').textContent = preset.toUpperCase();
+    // control 模式：通知 display 端执行同一个 preset（不带 code，display 自行匹配）
+    if (MODE === 'control') {
+      const t2 = performance.now();
+      postCommand(text, null, preset).then(() => diagLog('state POST', Math.round(performance.now() - t2)));
+    }
+    return;
+  }
+
+  // ② 查缓存
+  const cached = checkCacheEntry(text);
+  if (cached) {
+    document.getElementById('status-text').textContent = STRINGS[lang].cached;
+    const ok = executeGeneratedCode(cached);
+    if (ok) {
+      setState('result');
+      document.getElementById('shape-label').textContent =
+        normalizeKey(text).slice(0, 14).toUpperCase();
+    } else {
+      setTimeout(() => setState('idle'), 1500);
+    }
+    return;
+  }
+
+  // ③ 都没命中，调用 Claude 动态生成 Three.js 代码
+  try {
+    const tSonnet = performance.now();
+    const res = await fetch('/api/claude', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: CODE_PROMPT_PREFIX + `"${text}"`, model: 'claude-sonnet-4-6', max_tokens: 8192 }),
+      signal: abortCtrl.signal
+    });
+    const data = await res.json();
+    diagLog('Sonnet gen', Math.round(performance.now() - tSonnet));
+    if (!res.ok) throw new Error(data?.error || 'API error');
+
+    const code = data.text?.trim();
+    if (!code) throw new Error('Empty response');
+
+    const ok = executeGeneratedCode(code);
+    if (ok) {
+      saveCacheEntry(text, code);
+      setState('result');
+      document.getElementById('shape-label').textContent =
+        normalizeKey(text).slice(0, 14).toUpperCase();
+      // control 模式：把指令+代码一起推给 display 端
+      if (MODE === 'control') {
+        const t2 = performance.now();
+        postCommand(text, code, null).then(() => diagLog('state POST', Math.round(performance.now() - t2)));
+      }
+    } else {
+      document.getElementById('status-text').textContent = STRINGS[lang].codeErr;
+      setTimeout(() => setState('idle'), 2000);
+    }
+  } catch(e) {
+    if (e.name === 'AbortError') return; // 被新指令取消，静默退出
+    console.error(e);
+    document.getElementById('status-text').textContent = STRINGS[lang].error;
+    setTimeout(() => setState('idle'), 2000);
+  }
+}
+
+// ── STATE MACHINE ──
+function setState(s) {
+  state = s;
+  const statusEl = document.getElementById('status-text');
+  const labelEl = document.getElementById('shape-label');
+  if (s === 'idle' || s === 'listening' || s === 'thinking') {
+    hideMoonOverlay();
+  }
+  switch(s) {
+    case 'idle':
+      statusEl.textContent = STRINGS[lang].idle;
+      buildIdleParticles();
+      labelEl.textContent = 'IDLE';
+      break;
+    case 'listening':
+      statusEl.textContent = STRINGS[lang].listening;
+      labelEl.textContent = 'LISTENING';
+      break;
+    case 'thinking':
+      statusEl.textContent = STRINGS[lang].thinking;
+      labelEl.textContent = 'GENERATING';
+      break;
+    case 'result':
+      statusEl.textContent = STRINGS[lang].result;
+      break;
+  }
+}
+
+// ── LANG TOGGLE ──
+function toggleLang() {
+  lang = lang === 'en' ? 'zh' : 'en';
+  localStorage.setItem('holoLang', lang);
+  document.getElementById('lang-label').textContent = lang.toUpperCase();
+  if (isListening) toggleMic(); // 先停麦
+  setState(state);
+}
+
+document.getElementById('lang-label').textContent = lang.toUpperCase();
+
+function setDiagVisible(visible) {
+  diagVisible = visible;
+  const panel = document.getElementById('diag-panel');
+  if (panel) panel.style.display = visible ? 'block' : 'none';
+}
+
+window.addEventListener('keydown', e => {
+  if ((e.key === 'l' || e.key === 'L') && MODE !== 'display') {
+    setDiagVisible(!diagVisible);
+  }
+});
+
+// ── DEV 热更新（轮询 ETag，开发模式下所有端生效）──
+;(function devHotReload() {
+  let lastEtag = null;
+  setInterval(async () => {
+    try {
+      const r = await fetch('/?_=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
+      const etag = r.headers.get('etag');
+      if (etag && lastEtag && etag !== lastEtag) {
+        // Safari caches location.reload() — force bypass by navigating to timestamped URL
+        // preserve all existing params (mode=display etc), only add/update _t
+        const u = new URL(location.href);
+        u.searchParams.delete('_t');
+        u.searchParams.append('_t', Date.now());
+        location.replace(u.toString());
+        return;
+      }
+      if (etag) lastEtag = etag;
+    } catch {}
+  }, 2000);
+})();
+
+// ── DISPLAY MODE 初始化 ──
+if (MODE === 'display') {
+  document.body.classList.add('display-mode');
+  let lastCommandId = 0;
+  let lastStatusId = 0;
+  let displayGen = 0;
+  let pendingCommand = null;
+  let didSeedState = false;
+
+  async function runDisplay(command, code, gen, presetHint = null) {
+    const preset = presetHint || findPreset(command || '');
+    if (preset && PRESET_SHAPES[preset]) {
+      buildIdleParticles();
+      setState('thinking');
+      setTimeout(() => {
+        applyPresetByKey(preset);
+      }, 60);
+    } else if (code) {
+      // Mac 已生成好代码，直接执行，0延迟
+      buildIdleParticles();
+      setState('thinking');
+      setTimeout(() => {
+        const ok = executeGeneratedCode(code);
+        if (ok) {
+          setState('result');
+        } else {
+          // 代码执行失败，fallback 自己生成
+          askClaude(command);
+        }
+      }, 100);
+    } else {
+      // 旧格式 fallback：自己调 Claude
+      await askClaude(command);
+    }
+    if (pendingCommand && displayGen !== gen) {
+      const { cmd, cde, pst } = pendingCommand;
+      pendingCommand = null;
+      runDisplay(cmd, cde, displayGen, pst);
+    }
+  }
+
+  setInterval(async () => {
+    try {
+      const res = await fetch('/api/state');
+      if (!res.ok) return;
+      const data = await res.json();
+
+      if (!didSeedState) {
+        didSeedState = true;
+        lastCommandId = data.commandId || 0;
+        lastStatusId = data.statusId || 0;
+        if (INITIAL_PRESET && getPresetKey(INITIAL_PRESET)) {
+          return;
+        }
+      }
+
+      // status 变化：立刻切到对应待机态
+      if (data.statusId && data.statusId !== lastStatusId) {
+        lastStatusId = data.statusId;
+        if (data.status === 'listening') {
+          buildIdleParticles();
+          setState('listening');
+        } else if (data.status === 'idle') {
+          pendingCommand = null;
+          displayGen++;
+          buildIdleParticles();
+          setState('idle');
+        }
+      }
+
+      // 新指令到达：开始生成
+      if (data.commandId && data.commandId !== lastCommandId && data.command) {
+        lastCommandId = data.commandId;
+        displayGen++;
+        const gen = displayGen;
+        const code = data.code || null;
+        const preset = data.preset || null;
+        if (state === 'thinking') {
+          pendingCommand = { cmd: data.command, cde: code, pst: preset };
+        } else {
+          pendingCommand = null;
+          runDisplay(data.command, code, gen, preset);
+        }
+      }
+    } catch(e) {}
+  }, 180);
+}
+</script>
+</body>
+</html>
+ 
